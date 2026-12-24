@@ -1,0 +1,2427 @@
+{
+  "info": {
+    "_postman_id": "4dbf8872-c80b-575f-9ac0-f9a48efba594",
+    "name": "Addis Eats API (Days 57-63)",
+    "description": "Contract tests: logins chain tokens into later requests; success and failure cases (401, 403, 404, 409, 415, 422, 429); headers; and authorisation matrix cells. Run the folders in order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. System and headers",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"X-Request-ID header\", () => pm.response.to.have.header(\"X-Request-ID\"));",
+                  "pm.test(\"security headers\", () => { pm.response.to.have.header(\"X-Content-Type-Options\", \"nosniff\"); pm.response.to.have.header(\"X-Frame-Options\", \"DENY\"); pm.response.to.have.header(\"Cache-Control\", \"no-store\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI document",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/docs/openapi.yaml"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"starts with openapi\", () => pm.expect(pm.response.text()).to.match(/^openapi: 3/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown route is JSON 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/nowhere"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error envelope with request_id\", () => { const b = pm.response.json(); pm.expect(b.ok).to.eql(false); pm.expect(b.error.request_id).to.be.a(\"string\"); });",
+                  "pm.test(\"error code is not_found\", () => pm.expect(pm.response.json().error.code).to.eql(\"not_found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong method is JSON 405 with Allow",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 405\", () => pm.response.to.have.status(405));",
+                  "pm.test(\"error code is method_not_allowed\", () => pm.expect(pm.response.json().error.code).to.eql(\"method_not_allowed\"));",
+                  "pm.test(\"Allow header\", () => pm.expect(pm.response.headers.get(\"Allow\")).to.include(\"GET\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS allowlisted origin is echoed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{allowed_origin}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"origin echoed\", () => pm.expect(pm.response.headers.get(\"Access-Control-Allow-Origin\")).to.eql(pm.environment.get(\"allowed_origin\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS other origin is not echoed",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://evil.example"
+              }
+            ],
+            "url": "{{base_url}}/v1/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"no allow-origin header\", () => pm.expect(pm.response.headers.has(\"Access-Control-Allow-Origin\")).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Auth",
+      "item": [
+        {
+          "name": "Login as customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{customer_email}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"bearer token pair\", () => { const d = pm.response.json().data; pm.expect(d.token_type).to.eql(\"Bearer\"); pm.expect(d.access_token).to.be.a(\"string\"); pm.expect(d.refresh_token).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"customer_token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"customer_refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as customer 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{customer2_email}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"bearer token pair\", () => { const d = pm.response.json().data; pm.expect(d.token_type).to.eql(\"Bearer\"); pm.expect(d.access_token).to.be.a(\"string\"); pm.expect(d.refresh_token).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"customer2_token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"customer2_refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as restaurant (Kategna)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{restaurant_email}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"bearer token pair\", () => { const d = pm.response.json().data; pm.expect(d.token_type).to.eql(\"Bearer\"); pm.expect(d.access_token).to.be.a(\"string\"); pm.expect(d.refresh_token).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"restaurant_token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"restaurant_refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as restaurant 2 (Yod)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{restaurant2_email}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"bearer token pair\", () => { const d = pm.response.json().data; pm.expect(d.token_type).to.eql(\"Bearer\"); pm.expect(d.access_token).to.be.a(\"string\"); pm.expect(d.refresh_token).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"restaurant2_token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"restaurant2_refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as courier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{courier_email}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"bearer token pair\", () => { const d = pm.response.json().data; pm.expect(d.token_type).to.eql(\"Bearer\"); pm.expect(d.access_token).to.be.a(\"string\"); pm.expect(d.refresh_token).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"courier_token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"courier_refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{admin_email}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"bearer token pair\", () => { const d = pm.response.json().data; pm.expect(d.token_type).to.eql(\"Bearer\"); pm.expect(d.access_token).to.be.a(\"string\"); pm.expect(d.refresh_token).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"admin_token\", pm.response.json().data.access_token);",
+                  "pm.environment.set(\"admin_refresh\", pm.response.json().data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register a customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"newcomer-{{$timestamp}}@addiseats.test\", \"name\": \"Newcomer\", \"password\": \"long-enough-pass\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"role is customer\", () => pm.expect(pm.response.json().data.role).to.eql(\"customer\"));",
+                  "pm.test(\"no password in body\", () => pm.expect(pm.response.text()).to.not.include(\"password\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register: role field is refused (mass assignment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"sneaky-{{$timestamp}}@addiseats.test\", \"name\": \"Sneaky\", \"password\": \"long-enough-pass\", \"role\": \"admin\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error code is unknown_field\", () => pm.expect(pm.response.json().error.code).to.eql(\"unknown_field\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register: every bad field listed (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"not-an-email\", \"name\": \"\", \"password\": \"short\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"error code is validation_failed\", () => pm.expect(pm.response.json().error.code).to.eql(\"validation_failed\"));",
+                  "pm.test(\"fields object names email, name, password\", () => { const f = pm.response.json().error.fields; [\"email\",\"name\",\"password\"].forEach(k => pm.expect(f).to.have.property(k)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register: duplicate email (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{customer_email}}\", \"name\": \"Again\", \"password\": \"long-enough-pass\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"error code is email_taken\", () => pm.expect(pm.response.json().error.code).to.eql(\"email_taken\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login: wrong password (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{customer_email}}\", \"password\": \"wrong-password-1\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error envelope with request_id\", () => { const b = pm.response.json(); pm.expect(b.ok).to.eql(false); pm.expect(b.error.request_id).to.be.a(\"string\"); });",
+                  "pm.environment.set(\"wrong_password_message\", pm.response.json().error.message);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login: unknown email gives the same answer (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"ghost@addiseats.test\", \"password\": \"wrong-password-1\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"same message as wrong password\", () => pm.expect(pm.response.json().error.message).to.eql(pm.environment.get(\"wrong_password_message\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh rotates the token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh_token\": \"{{customer2_refresh}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"rotated_refresh\", pm.response.json().data.refresh_token);",
+                  "pm.test(\"new refresh token\", () => pm.expect(pm.response.json().data.refresh_token).to.not.eql(pm.environment.get(\"customer2_refresh\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh: reusing the old token is refused (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh_token\": \"{{customer2_refresh}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh: reuse revoked the whole family (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh_token\": \"{{rotated_refresh}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh_token\": \"{{admin_refresh}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh after logout (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"refresh_token\": \"{{admin_refresh}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me as customer",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"is the customer\", () => pm.expect(pm.response.json().data.email).to.eql(pm.environment.get(\"customer_email\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me without token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"error code is unauthorized\", () => pm.expect(pm.response.json().error.code).to.eql(\"unauthorized\"));",
+                  "pm.test(\"WWW-Authenticate\", () => pm.response.to.have.header(\"WWW-Authenticate\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me with forged token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c3JfeCIsInJvbGUiOiJhZG1pbiJ9.Zm9yZ2Vk"
+              }
+            ],
+            "url": "{{base_url}}/v1/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Body that is not JSON (415)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 415\", () => pm.response.to.have.status(415));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Dishes",
+      "item": [
+        {
+          "name": "Find Kitfo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?q=Kitfo"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data.find(x => x.name === \"Kitfo\"); pm.test(\"found Kitfo\", () => pm.expect(d).to.be.an(\"object\"));",
+                  "pm.environment.set(\"kitfo_id\", d.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find Sambusa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?q=Sambusa"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data.find(x => x.name === \"Sambusa\"); pm.test(\"found Sambusa\", () => pm.expect(d).to.be.an(\"object\"));",
+                  "pm.environment.set(\"sambusa_id\", d.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find Ayib",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?q=Ayib"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data.find(x => x.name === \"Ayib\"); pm.test(\"found Ayib\", () => pm.expect(d).to.be.an(\"object\"));",
+                  "pm.environment.set(\"ayib_id\", d.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find Derek Tibs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?q=Derek%20Tibs"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data.find(x => x.name === \"Derek Tibs\"); pm.test(\"found Derek Tibs\", () => pm.expect(d).to.be.an(\"object\"));",
+                  "pm.environment.set(\"tibs_id\", d.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List with filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?category=drinks&available=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"success envelope\", () => pm.expect(pm.response.json().ok).to.eql(true));",
+                  "pm.test(\"only available drinks\", () => pm.response.json().data.forEach(d => { pm.expect(d.category).to.eql(\"drinks\"); pm.expect(d.available).to.eql(true); }));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "per_page is capped at 50",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?per_page=1000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"meta.per_page is 50\", () => pm.expect(pm.response.json().meta.per_page).to.eql(50));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pagination meta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?per_page=2&page=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"page 2 of size 2\", () => { const m = pm.response.json().meta; pm.expect(m.page).to.eql(2); pm.expect(m.per_page).to.eql(2); pm.expect(m.total_pages).to.eql(Math.ceil(m.total / 2)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid filters (422)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes?category=pizza&available=maybe"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"both fields named\", () => { const f = pm.response.json().error.fields; pm.expect(f).to.have.property(\"category\"); pm.expect(f).to.have.property(\"available\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one dish",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"price is integer santim\", () => pm.expect(Number.isInteger(pm.response.json().data.price_santim)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get missing dish (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/dishes/dsh_does_not_exist"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error code is not_found\", () => pm.expect(pm.response.json().error.code).to.eql(\"not_found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create dish as restaurant (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Firfir\", \"category\": \"mains\", \"price_santim\": 15000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Location header\", () => pm.response.to.have.header(\"Location\"));",
+                  "pm.test(\"restaurant set from token\", () => pm.expect(pm.response.json().data.restaurant_id).to.eql(\"rst_kategna\"));",
+                  "pm.environment.set(\"new_dish_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create dish: validation (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"category\": \"soup\", \"price_santim\": 5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"three fields\", () => pm.expect(Object.keys(pm.response.json().error.fields)).to.have.lengthOf(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create dish as customer (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Free Food\", \"category\": \"mains\", \"price_santim\": 100}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"error code is forbidden\", () => pm.expect(pm.response.json().error.code).to.eql(\"forbidden\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create dish without token (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Free Food\", \"category\": \"mains\", \"price_santim\": 100}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update own dish (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{new_dish_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"price_santim\": 16000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"price changed\", () => pm.expect(pm.response.json().data.price_santim).to.eql(16000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update another restaurant's dish (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{new_dish_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"price_santim\": 1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Orders",
+      "item": [
+        {
+          "name": "Place order as customer (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"dish_id\": \"{{kitfo_id}}\", \"quantity\": 2}, {\"dish_id\": \"{{sambusa_id}}\", \"quantity\": 1}], \"delivery_address\": \"Bole Road, Addis Ababa\", \"payment_method\": \"telebirr\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Location header\", () => pm.response.to.have.header(\"Location\"));",
+                  "pm.test(\"server-side total\", () => { const o = pm.response.json().data; pm.expect(o.subtotal_santim).to.eql(o.items.reduce((s, i) => s + i.line_total_santim, 0)); pm.expect(o.total_santim).to.eql(o.subtotal_santim + o.delivery_fee_santim); });",
+                  "pm.test(\"unguessable id\", () => pm.expect(pm.response.json().data.id).to.match(/^ord_[0-9a-f]{24}$/));",
+                  "pm.environment.set(\"order_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place order: client total is refused (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"dish_id\": \"{{kitfo_id}}\", \"quantity\": 1}], \"delivery_address\": \"Bole Road, Addis Ababa\", \"payment_method\": \"cash\", \"total_santim\": 1}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"error code is unknown_field\", () => pm.expect(pm.response.json().error.code).to.eql(\"unknown_field\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place order: dishes from two restaurants (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"dish_id\": \"{{kitfo_id}}\", \"quantity\": 1}, {\"dish_id\": \"{{tibs_id}}\", \"quantity\": 1}], \"delivery_address\": \"Bole Road, Addis Ababa\", \"payment_method\": \"cash\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"names the second line\", () => pm.expect(pm.response.json().error.fields).to.have.property(\"items[1].dish_id\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place order as restaurant (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"dish_id\": \"{{kitfo_id}}\", \"quantity\": 2}, {\"dish_id\": \"{{sambusa_id}}\", \"quantity\": 1}], \"delivery_address\": \"Bole Road, Addis Ababa\", \"payment_method\": \"telebirr\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read own order (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read another customer's order (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"error code is not_found\", () => pm.expect(pm.response.json().error.code).to.eql(\"not_found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer list is scoped",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"does not contain the other customer's order\", () => pm.expect(pm.response.json().data.map(o => o.id)).to.not.include(pm.environment.get(\"order_id\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restaurant sees the order",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"contains the order\", () => pm.expect(pm.response.json().data.map(o => o.id)).to.include(pm.environment.get(\"order_id\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer cannot accept (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"accepted\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Skipping steps is refused (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"ready\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"error code is invalid_transition\", () => pm.expect(pm.response.json().error.code).to.eql(\"invalid_transition\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown status (422)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"eaten\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restaurant accepts",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"accepted\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restaurant prepares",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"preparing\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Courier cannot see it before ready (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restaurant marks ready",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"ready\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Courier sees ready order",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Courier picks up",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"picked_up\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"courier recorded\", () => pm.expect(pm.response.json().data.courier_id).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Courier delivers",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"delivered\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"delivered\", () => pm.expect(pm.response.json().data.status).to.eql(\"delivered\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delivered order cannot be cancelled (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{order_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"cancelled\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Authorisation matrix",
+      "item": [
+        {
+          "name": "Setup: fresh order for matrix",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"dish_id\": \"{{ayib_id}}\", \"quantity\": 1}], \"delivery_address\": \"Piassa, Addis Ababa\", \"payment_method\": \"cash\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"matrix_order_id\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as anonymous -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as customer -> 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as customer 2 -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as restaurant (Kategna) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as restaurant 2 (Yod) -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as courier -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "read order as admin -> 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/orders/{{matrix_order_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as anonymous -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as customer -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as customer 2 -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as restaurant (Kategna) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as restaurant 2 (Yod) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as courier -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "create dish as admin -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Matrix Dish\", \"category\": \"sides\", \"price_santim\": 5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as anonymous -> 401",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as customer -> 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as customer 2 -> 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as restaurant (Kategna) -> 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as restaurant 2 (Yod) -> 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurant2_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as courier -> 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{courier_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update Kategna dish as admin -> 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}/v1/dishes/{{kitfo_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"available\": true}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Rate limit (run last)",
+      "item": [
+        {
+          "name": "Hammer login until 429",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{customer_email}}\", \"password\": \"wrong-password-1\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Number(pm.environment.get(\"hammer_count\"));",
+                  "if (pm.response.code !== 429 && n < 40) { pm.execution.setNextRequest(\"Hammer login until 429\"); } else {",
+                  "  pm.test(\"eventually 429 with Retry-After\", () => { pm.response.to.have.status(429); pm.response.to.have.header(\"Retry-After\"); });",
+                  "  pm.environment.unset(\"hammer_count\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Number(pm.environment.get(\"hammer_count\") || 0); pm.environment.set(\"hammer_count\", n + 1);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
