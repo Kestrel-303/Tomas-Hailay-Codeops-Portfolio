@@ -1,0 +1,376 @@
+openapi: 3.0.3
+info:
+  title: Addis Eats API
+  version: "0.7.0"
+  description: |
+    Days 57–63 version of the Addis Eats API. Every response uses the
+    envelope `{ok, data, meta}` on success and `{ok: false, error}` on failure.
+    Money is integer santim (1 birr = 100 santim).
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: system
+  - name: auth
+  - name: dishes
+  - name: orders
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+    page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+    perPage:
+      name: per_page
+      in: query
+      description: Values above 50 are clamped to 50.
+      schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+  schemas:
+    Error:
+      type: object
+      required: [ok, error]
+      properties:
+        ok: {type: boolean, example: false}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string, example: validation_failed}
+            message: {type: string}
+            fields:
+              type: object
+              additionalProperties: {type: string}
+              example: {price_santim: "must be between 100 and 10000000"}
+            request_id: {type: string}
+    PageMeta:
+      type: object
+      properties:
+        page: {type: integer}
+        per_page: {type: integer}
+        total: {type: integer}
+        total_pages: {type: integer}
+    User:
+      type: object
+      properties:
+        id: {type: string, example: usr_3f9a0c1e2b4d5f6a7b8c9d0e}
+        email: {type: string}
+        name: {type: string}
+        role: {type: string, enum: [customer, restaurant, courier, admin]}
+        restaurant_id: {type: string}
+        created_at: {type: string, format: date-time}
+    TokenPair:
+      type: object
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, example: Bearer}
+        expires_in: {type: integer, example: 900}
+        refresh_token: {type: string}
+        refresh_expires_in: {type: integer, example: 604800}
+        user: {$ref: "#/components/schemas/User"}
+    Dish:
+      type: object
+      properties:
+        id: {type: string}
+        restaurant_id: {type: string}
+        name: {type: string}
+        description: {type: string}
+        category: {type: string, enum: [starters, mains, sides, drinks, desserts]}
+        price_santim: {type: integer, example: 42000}
+        available: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    Order:
+      type: object
+      properties:
+        id: {type: string}
+        customer_id: {type: string}
+        restaurant_id: {type: string}
+        courier_id: {type: string}
+        status: {type: string, enum: [placed, accepted, preparing, ready, picked_up, delivered, cancelled]}
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              dish_id: {type: string}
+              name: {type: string}
+              quantity: {type: integer}
+              unit_price_santim: {type: integer}
+              line_total_santim: {type: integer}
+        subtotal_santim: {type: integer}
+        delivery_fee_santim: {type: integer}
+        total_santim: {type: integer}
+        payment_method: {type: string, enum: [telebirr, cash]}
+        delivery_address: {type: string}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+paths:
+  /v1/health:
+    get:
+      tags: [system]
+      summary: Liveness check
+      responses:
+        "200": {description: Service is up}
+  /v1/docs/openapi.yaml:
+    get:
+      tags: [system]
+      summary: This document
+      responses:
+        "200": {description: OpenAPI YAML}
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Create a customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, name, password]
+              properties:
+                email: {type: string}
+                name: {type: string, maxLength: 80}
+                password: {type: string, minLength: 10, maxLength: 72}
+      responses:
+        "201": {description: Account created}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Exchange email and password for tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string}
+                password: {type: string}
+      responses:
+        "200":
+          description: Token pair
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  data: {$ref: "#/components/schemas/TokenPair"}
+        "401": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate a refresh token (reuse revokes the family)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: {type: string}
+      responses:
+        "200": {description: New token pair}
+        "401": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke a refresh token family
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: {type: string}
+      responses:
+        "204": {description: Logged out}
+        "429": {$ref: "#/components/responses/Error"}
+  /v1/me:
+    get:
+      tags: [auth]
+      summary: The current account
+      security: [{bearer: []}]
+      responses:
+        "200": {description: Account}
+        "401": {$ref: "#/components/responses/Error"}
+  /v1/dishes:
+    get:
+      tags: [dishes]
+      summary: List dishes
+      parameters:
+        - {name: category, in: query, schema: {type: string}}
+        - {name: restaurant_id, in: query, schema: {type: string}}
+        - {name: available, in: query, schema: {type: boolean}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {$ref: "#/components/parameters/page"}
+        - {$ref: "#/components/parameters/perPage"}
+      responses:
+        "200": {description: One page of dishes with meta}
+        "422": {$ref: "#/components/responses/Error"}
+    post:
+      tags: [dishes]
+      summary: Create a dish (restaurant, admin)
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, category, price_santim]
+              properties:
+                name: {type: string}
+                description: {type: string}
+                category: {type: string}
+                price_santim: {type: integer}
+                available: {type: boolean}
+                restaurant_id: {type: string, description: Admins only}
+      responses:
+        "201": {description: Created}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/dishes/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/id"}
+    get:
+      tags: [dishes]
+      summary: Get one dish
+      responses:
+        "200": {description: Dish}
+        "404": {$ref: "#/components/responses/Error"}
+    patch:
+      tags: [dishes]
+      summary: Change a dish (its restaurant, admin)
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string}
+                description: {type: string}
+                category: {type: string}
+                price_santim: {type: integer}
+                available: {type: boolean}
+      responses:
+        "200": {description: Updated dish}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/orders:
+    get:
+      tags: [orders]
+      summary: List the orders the caller can see
+      security: [{bearer: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string}}
+        - {$ref: "#/components/parameters/page"}
+        - {$ref: "#/components/parameters/perPage"}
+      responses:
+        "200": {description: One page of orders with meta}
+        "401": {$ref: "#/components/responses/Error"}
+    post:
+      tags: [orders]
+      summary: Place an order (customer)
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items, delivery_address, payment_method]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [dish_id, quantity]
+                    properties:
+                      dish_id: {type: string}
+                      quantity: {type: integer, minimum: 1, maximum: 20}
+                delivery_address: {type: string}
+                payment_method: {type: string, enum: [telebirr, cash]}
+                note: {type: string}
+      responses:
+        "201":
+          description: Order placed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  data: {$ref: "#/components/schemas/Order"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/orders/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/id"}
+    get:
+      tags: [orders]
+      summary: Get one order (404 if it is not yours to see)
+      security: [{bearer: []}]
+      responses:
+        "200": {description: Order}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+    patch:
+      tags: [orders]
+      summary: Change the order status along the transition table
+      security: [{bearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: {type: string}
+      responses:
+        "200": {description: Updated order}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
